@@ -1,36 +1,511 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Suivi de Candidatures — SAÉ DDAW
 
-## Getting Started
+Application web full-stack de suivi de candidatures (stages, alternances, emplois) construite en monorepo avec une API REST sécurisée, une base PostgreSQL relationnelle et une interface Next.js conteneurisées avec Docker.
 
-First, run the development server:
+## Fonctionnalités (V1)
+
+- **Authentification** : création de compte, connexion et déconnexion avec affichage du nom de l'utilisateur dans l'en-tête.
+- **Tableau de bord** : liste des candidatures (entreprise, titre du poste, statut modifiable en direct, actions _Modifier_ / _Supprimer_) et bouton _Ajouter une candidature_.
+- **Détail & Formulaire** : consultation complète d'une candidature (texte de l'offre, lien, date, CV, lettre de motivation, tags, remarques) et création/édition.
+- **Isolation stricte** : chaque utilisateur n'accède, ne modifie et ne supprime que ses propres candidatures et tags.
+
+## Stack Technique & Architecture
+
+- **Frontend (`web/`)** : Next.js (App Router), TypeScript, Tailwind CSS.
+- **Backend (`api/`)** : Node.js, Express, TypeScript, TypeORM, Zod, Swagger (`swagger-ui-express`), JWT, `bcrypt`.
+- **Base de données (`db/`)** : PostgreSQL 16 avec 3 relations imposées (`User` → `Candidature` en 1-N, `Candidature` → `LettreMotivation` en 1-1 avec `UNIQUE`, `Candidature` ↔ `Tag` en N-N via `candidature_tags`) et jeu de test initial dans `db/init.sql`.
+- **Conteneurisation** : `Dockerfile` (`api/` et `web/`) et `docker-compose.yml`.
+
+## Clonage et Lancement
+
+1. **Cloner le dépôt et préparer l'environnement**
+
+   ```bash
+   git clone <url-du-depot>
+   cd sae-candidatures
+   cp .env.example .env
+   ```
+
+   _(Pensez à renseigner un `JWT_SECRET` fort dans `.env`.)_
+
+2. **Démarrer avec Docker Compose**
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. **Vérifier que tout tourne**
+   - Santé de l'API : `http://localhost:3000/api/health`
+   - Documentation Swagger : `http://localhost:3000/api-docs`
+   - Frontend Next.js : `http://localhost:3001`
+
+---
+
+# Code Journey — Setup & Socle Technique (SAÉ Suivi de Candidatures)
+
+---
+
+## 1. Initialisation du Monorepo (Backend, Frontend & Git)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Création de la structure racine et initialisation Git
+mkdir sae-candidatures
+cd sae-candidatures
+git init
+mkdir -p api/src/{config,entities,middlewares,routes,controllers,schemas} db
+
+# Initialisation du Backend (Express + TypeScript + TypeORM + Zod + Swagger)
+cd api
+npm init -y
+npm install express cors dotenv bcrypt jsonwebtoken zod typeorm reflect-metadata pg swagger-ui-express swagger-jsdoc
+npm install -D typescript @types/node @types/express @types/cors @types/bcrypt @types/jsonwebtoken @types/swagger-ui-express @types/swagger-jsdoc tsx
+npx tsc --init
+cd ..
+
+# Initialisation du Frontend (Next.js + TypeScript + Tailwind CSS)
+npx create-next-app@latest web --typescript --tailwind --eslint --app --src-dir --no-import-alias
+rm -rf web/.git # Suppression du dépôt Git imbriqué créé par Next.js
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 2. Configuration Git & Variables d'Environnement
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### `.gitignore` (à la racine du monorepo)
 
-## Learn More
+```gitignore
+node_modules/
+dist/
+.next/
+out/
+build/
+.env
+.env*.local
+*.log
+.DS_Store
+```
 
-To learn more about Next.js, take a look at the following resources:
+### `.env.example` (versionné) & `.env` (local, ignoré par Git)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```env
+# Backend API
+PORT=3000
+JWT_SECRET=change_moi_par_un_secret_long_et_aleatoire
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Base de données PostgreSQL (Docker en local)
+DB_HOST=db
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=postgres
+DB_NAME=candidatures_db
 
-## Deploy on Vercel
+# Optionnel : URL complète pour le déploiement (Render / Neon)
+# DATABASE_URL=postgresql://user:password@host:5432/dbname
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# Frontend Next.js
+NEXT_PUBLIC_API_URL=http://localhost:3000/api
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## 3. Configuration TypeScript & Scripts NPM (`api/`)
+
+### `api/tsconfig.json`
+
+Activations indispensables pour les décorateurs TypeORM (`experimentalDecorators`, `emitDecoratorMetadata`) et les types Node.js (`types: ["node"]`) :
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "types": ["node"],
+    "strict": true,
+    "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strictPropertyInitialization": false,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*"]
+}
+```
+
+### `api/package.json` (scripts)
+
+```json
+"scripts": {
+  "dev": "tsx watch src/server.ts",
+  "build": "tsc",
+  "start": "node dist/server.js"
+}
+```
+
+---
+
+## 4. Base de Données PostgreSQL (`db/init.sql`)
+
+Création des 5 tables avec contraintes d'intégrité (`ON DELETE CASCADE`, `UNIQUE` sur `candidature_id` pour la relation 1-1, table de jointure `candidature_tags` pour la relation N-N) et insertion d'un jeu de données de test.
+
+```sql
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    mot_de_passe_hash VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE candidatures (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    entreprise VARCHAR(150) NOT NULL,
+    titre_poste VARCHAR(150) NOT NULL,
+    texte_offre TEXT,
+    lien_offre VARCHAR(500),
+    cv_nom VARCHAR(150),
+    cv_lien VARCHAR(500),
+    statut VARCHAR(30) NOT NULL DEFAULT 'a_envoyer',
+    date_candidature DATE DEFAULT CURRENT_DATE,
+    remarques TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Relation 1-1 (UNIQUE sur candidature_id)
+CREATE TABLE lettres_motivation (
+    id SERIAL PRIMARY KEY,
+    candidature_id INTEGER UNIQUE NOT NULL REFERENCES candidatures(id) ON DELETE CASCADE,
+    contenu TEXT NOT NULL
+);
+
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    nom VARCHAR(50) NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Relation N-N
+CREATE TABLE candidature_tags (
+    candidature_id INTEGER NOT NULL REFERENCES candidatures(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (candidature_id, tag_id)
+);
+
+-- Jeu de données minimal (mot de passe en clair pour les 2 comptes : "Password123!")
+INSERT INTO users (nom, email, mot_de_passe_hash) VALUES
+('Alice Martin', 'alice@test.fr', '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW'),
+('Karim Benali', 'karim@test.fr', '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW');
+
+INSERT INTO candidatures (user_id, entreprise, titre_poste, texte_offre, lien_offre, cv_nom, cv_lien, statut) VALUES
+(1, 'Doctolib', 'Alternance Développeur Fullstack JS', 'Stack React / Node.js / PostgreSQL...', '[https://exemple.fr/1](https://exemple.fr/1)', 'CV_Alice_2026.pdf', '[https://drive.google.com/cv1](https://drive.google.com/cv1)', 'entretien'),
+(1, 'Qonto', 'Alternance Backend TypeScript', 'API REST, microservices et Docker...', '[https://exemple.fr/2](https://exemple.fr/2)', 'CV_Alice_2026.pdf', '[https://drive.google.com/cv1](https://drive.google.com/cv1)', 'envoyee'),
+(1, 'Alan', 'Développeur Web Junior', 'Produit santé, équipe agile...', '[https://exemple.fr/3](https://exemple.fr/3)', 'CV_Alice_2026.pdf', '[https://drive.google.com/cv1](https://drive.google.com/cv1)', 'a_envoyer'),
+(2, 'BlaBlaCar', 'Alternance DevOps / Backend', 'Docker, Kubernetes, PostgreSQL...', '[https://exemple.fr/4](https://exemple.fr/4)', 'CV_Karim.pdf', '[https://drive.google.com/cv2](https://drive.google.com/cv2)', 'relancee'),
+(2, 'Datadog', 'Software Engineer Intern', 'Observabilité et systèmes distribués...', '[https://exemple.fr/5](https://exemple.fr/5)', 'CV_Karim.pdf', '[https://drive.google.com/cv2](https://drive.google.com/cv2)', 'refusee');
+
+INSERT INTO lettres_motivation (candidature_id, contenu) VALUES
+(1, 'Madame, Monsieur, passionnée par le développement web, je souhaite rejoindre Doctolib...'),
+(2, 'Bonjour, votre stack TypeScript correspond parfaitement à mon parcours...');
+
+INSERT INTO tags (nom, user_id) VALUES
+('Backend', 1),
+('Paris', 1),
+('Fullstack', 1),
+('DevOps', 2);
+
+INSERT INTO candidature_tags (candidature_id, tag_id) VALUES
+(1, 2),
+(1, 3),
+(2, 1),
+(2, 2),
+(4, 4);
+```
+
+---
+
+## 5. Modèles TypeORM (`api/src/entities/`)
+
+### `api/src/entities/User.ts`
+
+```typescript
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  OneToMany,
+} from "typeorm";
+import { Candidature } from "./Candidature";
+import { Tag } from "./Tag";
+
+@Entity("users")
+export class User {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  nom: string;
+
+  @Column({ unique: true })
+  email: string;
+
+  @Column({ name: "mot_de_passe_hash" })
+  motDePasseHash: string;
+
+  @CreateDateColumn({ name: "created_at" })
+  createdAt: Date;
+
+  @OneToMany(() => Candidature, (candidature) => candidature.user)
+  candidatures: Candidature[];
+
+  @OneToMany(() => Tag, (tag) => tag.user)
+  tags: Tag[];
+}
+```
+
+### `api/src/entities/Candidature.ts`
+
+```typescript
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  OneToOne,
+  ManyToMany,
+  JoinColumn,
+  JoinTable,
+} from "typeorm";
+import { User } from "./User";
+import { LettreMotivation } from "./LettreMotivation";
+import { Tag } from "./Tag";
+
+@Entity("candidatures")
+export class Candidature {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ name: "user_id" })
+  userId: number;
+
+  @ManyToOne(() => User, (user) => user.candidatures, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "user_id" })
+  user: User;
+
+  @Column()
+  entreprise: string;
+
+  @Column({ name: "titre_poste" })
+  titrePoste: string;
+
+  @Column({ name: "texte_offre", type: "text", nullable: true })
+  texteOffre?: string;
+
+  @Column({ name: "lien_offre", nullable: true })
+  lienOffre?: string;
+
+  @Column({ name: "cv_nom", nullable: true })
+  cvNom?: string;
+
+  @Column({ name: "cv_lien", nullable: true })
+  cvLien?: string;
+
+  @Column({ default: "a_envoyer" })
+  statut: string;
+
+  @Column({ name: "date_candidature", type: "date", nullable: true })
+  dateCandidature?: string;
+
+  @Column({ type: "text", nullable: true })
+  remarques?: string;
+
+  @CreateDateColumn({ name: "created_at" })
+  createdAt: Date;
+
+  @OneToOne(() => LettreMotivation, (lettre) => lettre.candidature)
+  lettre?: LettreMotivation;
+
+  @ManyToMany(() => Tag, (tag) => tag.candidatures)
+  @JoinTable({
+    name: "candidature_tags",
+    joinColumn: { name: "candidature_id", referencedColumnName: "id" },
+    inverseJoinColumn: { name: "tag_id", referencedColumnName: "id" },
+  })
+  tags: Tag[];
+}
+```
+
+### `api/src/entities/LettreMotivation.ts`
+
+```typescript
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  OneToOne,
+  JoinColumn,
+} from "typeorm";
+import { Candidature } from "./Candidature";
+
+@Entity("lettres_motivation")
+export class LettreMotivation {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ name: "candidature_id", unique: true })
+  candidatureId: number;
+
+  @OneToOne(() => Candidature, (candidature) => candidature.lettre, {
+    onDelete: "CASCADE",
+  })
+  @JoinColumn({ name: "candidature_id" })
+  candidature: Candidature;
+
+  @Column({ type: "text" })
+  contenu: string;
+}
+```
+
+### `api/src/entities/Tag.ts`
+
+```typescript
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  ManyToMany,
+  JoinColumn,
+} from "typeorm";
+import { User } from "./User";
+import { Candidature } from "./Candidature";
+
+@Entity("tags")
+export class Tag {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  nom: string;
+
+  @Column({ name: "user_id" })
+  userId: number;
+
+  @ManyToOne(() => User, (user) => user.tags, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "user_id" })
+  user: User;
+
+  @ManyToMany(() => Candidature, (candidature) => candidature.tags)
+  candidatures: Candidature[];
+}
+```
+
+---
+
+## 6. Connexion BDD & Serveur Express (`api/src/`)
+
+### `api/src/config/data-source.ts`
+
+```typescript
+import "reflect-metadata";
+import { DataSource } from "typeorm";
+import { User } from "../entities/User";
+import { Candidature } from "../entities/Candidature";
+import { LettreMotivation } from "../entities/LettreMotivation";
+import { Tag } from "../entities/Tag";
+
+export const AppDataSource = new DataSource({
+  type: "postgres",
+  url: process.env.DATABASE_URL, // Utile pour le déploiement (Render / Neon)
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT) || 5432,
+  username: process.env.DB_USER || "postgres",
+  password: process.env.DB_PASSWORD || "postgres",
+  database: process.env.DB_NAME || "candidatures_db",
+  synchronize: false, // La BDD est initialisée par db/init.sql
+  logging: false,
+  entities: [User, Candidature, LettreMotivation, Tag],
+});
+```
+
+### `api/src/server.ts`
+
+```typescript
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import swaggerUi from "swagger-ui-express";
+import swaggerJsdoc from "swagger-jsdoc";
+import { AppDataSource } from "./config/data-source";
+
+dotenv.config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const swaggerSpec = swaggerJsdoc({
+  definition: {
+    openapi: "3.0.0",
+    info: { title: "API Suivi Candidatures - SAE DDAW", version: "1.0.0" },
+  },
+  apis: ["./src/routes/*.ts"],
+});
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", message: "API opérationnelle" });
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+
+AppDataSource.initialize()
+  .then(() => {
+    console.log("✅ Connexion PostgreSQL établie");
+    app.listen(PORT, () =>
+      console.log(`🚀 Serveur lancé sur http://localhost:${PORT}`),
+    );
+  })
+  .catch((err) => {
+    console.error("❌ Erreur connexion BDD :", err);
+    process.exit(1);
+  });
+```
+
+---
+
+## 7. Conteneurisation Docker & Docker Compose
+
+### Architecture des conteneurs
+
+- **`Dockerfile` (`api/` et `web/`)** : recette de construction d'une image autonome à partir de `node:20-alpine` (copie du `package.json`, installation via `npm ci`, compilation `npm run build`, démarrage via `npm start`).
+- **`docker-compose.yml`** : chef d'orchestre reliant 3 services sur un réseau interne :
+  - **`db`** : PostgreSQL 16, exécute `db/init.sql` au premier démarrage et persiste les données dans le volume `pgdata`.
+  - **`api`** : attend que `db` soit prête (`condition: service_healthy`), puis s'y connecte via le nom de service `DB_HOST=db`.
+  - **`web`** : démarre le frontend Next.js sur le port `3001` une fois l'API lancée.
+
+### `api/Dockerfile`
+
+```dockerfile
+FROM node:20-alpine
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+EXPOSE 3000
+CMD ["npm", "start"]
+```
+
+### `web/Dockerfile`
+
+```dockerfile
+FROM node:20-alpine
+```
