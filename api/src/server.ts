@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
 import { AppDataSource } from "./config/data-source";
+import { errorHandler } from "./middlewares/error.middleware";
 
 dotenv.config();
 
@@ -26,6 +27,8 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", message: "API opérationnelle" });
 });
 
+// Middleware de gestion globale des erreurs (toujours en DERNIER, après toutes les routes)
+app.use(errorHandler);
 const PORT = Number(process.env.PORT) || 3000;
 
 AppDataSource.initialize()
