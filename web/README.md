@@ -509,3 +509,37 @@ CMD ["npm", "start"]
 ```dockerfile
 FROM node:20-alpine
 ```
+
+# Git rules and conventions (for collaborators)
+
+Gardez main propre et toujours fonctionnel (on ne code pas directement dedans).
+Utilisez un préfixe clair en minuscules avec des tirets , voici des exemples :
+
+- feat/error-validation (erreurs + Zod)
+- feat/auth-jwt (authentification)
+- feat/candidatures-crud (routes candidatures)
+- feat/web-dashboard (frontend)
+- fix/docker-cors (correction d'un bug)
+
+- Avant de commencer une tâche : récupère la version à jour de main et crée ta branche :
+
+```
+git switch main
+git pull origin main
+git switch -c feat/nom-de-la-tache
+
+```
+
+- Pendant que tu codes (à chaque petite avancée / fonction terminée) : sauvegarde localement avec des messages clairs (feat:, fix:, docs:) :
+
+```
+git status
+git add .
+git commit -m "feat: ajout de errorHandler et AppError"
+```
+
+- Quand ta tâche est prête : pousse ta branche sur GitHub et ouvre une Pull Request (PR) vers main
+
+```
+git push -u origin feat/nom-de-la-tache
+```
