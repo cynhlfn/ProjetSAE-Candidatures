@@ -510,7 +510,44 @@ CMD ["npm", "start"]
 FROM node:20-alpine
 ```
 
-# Git rules and conventions (for collaborators)
+### Comprendre Docker & Commandes Utiles
+
+#### Concepts clés du projet
+
+- **Image (`Dockerfile`)** : modèle figé et autonome construit à partir d'une base légère (`node:20-alpine`) contenant les dépendances (`npm ci`) et le code compilé (`npm run build`).
+- **Conteneur** : instance active créée et exécutée par le moteur Docker à partir d'une image.
+- **Volume (`pgdata`)** : espace de stockage persistant géré par Docker en dehors du cycle de vie du conteneur, permettant de conserver les données PostgreSQL même après l'arrêt ou la recréation des conteneurs.
+- **Docker Compose (`docker-compose.yml`)** : orchestrateur qui relie les 3 services sur un même réseau interne :
+  - **`db`** : PostgreSQL 16, exécute `db/init.sql` au premier démarrage et persiste les données dans le volume `pgdata`.
+  - **`api`** : attend que `db` soit prête (`condition: service_healthy`), puis s'y connecte via le nom de service `DB_HOST=db`.
+  - **`web`** : démarre le frontend Next.js sur le port `3001` une fois l'API lancée.
+
+#### Commandes Docker au quotidien
+
+- **Construire les images et démarrer l'application** (indispensable après toute modification du code, d'un `Dockerfile` ou de `package.json`) :
+
+  ```bash
+  docker compose up --build
+  ```
+
+- **Démarrer ou relancer sans rebuild** (lorsqu'aucun fichier source ni dépendance n'a changé) :
+
+  ```bash
+  docker compose up
+  ```
+
+- **Arrêter et supprimer les conteneurs** (tout en conservant les données de la base dans le volume `pgdata`) :
+
+  ```bash
+  docker compose down
+  ```
+
+- **Réinitialiser complètement la base de données** (supprime le volume `pgdata` avec `-v` et rejoue `db/init.sql` à neuf) :
+  ```bash
+  docker compose down -v && docker compose up --build
+  ```
+
+## 8. Git rules and conventions (for collaborators)
 
 Gardez main propre et toujours fonctionnel (on ne code pas directement dedans).
 Utilisez un préfixe clair en minuscules avec des tirets , voici des exemples :
@@ -543,3 +580,16 @@ git commit -m "feat: ajout de errorHandler et AppError"
 ```
 git push -u origin feat/nom-de-la-tache
 ```
+
+# 06-12-2026
+
+- je cree la class AppError qui vas ajouté le status (400, 404 , ...) a une erreur classique
+  j'utilise
+
+```
+Object.setPrototypeOf(this, AppError.prototype);
+```
+
+pour bien attribuer le prototype AppError.prototype a l'objet erreur cree
+
+- je vais cree ensuite error.middleware.ts
