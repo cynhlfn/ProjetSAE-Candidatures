@@ -10,7 +10,7 @@ export const errorHandler = (
 ): void => {
   if (err instanceof AppError) {
     res.status(err.status).json({
-      error: err.status,
+      error: err.message,
       status: err.status,
     });
     return;
