@@ -593,3 +593,84 @@ Object.setPrototypeOf(this, AppError.prototype);
 pour bien attribuer le prototype AppError.prototype a l'objet erreur cree
 
 - je vais cree ensuite error.middleware.ts
+
+# 27-12-2026
+
+creation de l'authentification jwt
+
+POST /api/auth/register
+POST /api/auth/login
+GET /api/auth/me
+
+- on ne renvoie pas le mot de passe hasher dans ces 3 derniers paths
+- on utilisera un helper toPublicUser() qui ne gardera que id , nom, email, createdAt
+- 409 conflict : si l'email exite deja lors de **POST /api/auth/register** on throw une erreur.
+- 401 Unauthorized : si l'email est inconnu ou si le mot de passe est invalide (just un message generique pour ne pas faire fuiter quel champ est faux), et aussi dans le cas ou le token jwt est invalide ou absent sut **GET /api/auth/me**
+
+- on cree le middleware d'authentification
+  **api/src/middlewares/auth.middleware.ts**
+
+# 29-12-2026
+
+Finalisation, intégration et validation de l'authentification JWT (inscription et connexion) :
+
+- **Gestion des erreurs (`api/src/utils/AppError.ts` & `api/src/middlewares/error.middleware.ts`)** :
+  - Utilisation de la classe `AppError` avec `public readonly status: number` (défaut `400`).
+  - Ajout du middleware global `errorHandler` à 4 paramètres (`err, req, res, next`) : intercepte les `AppError` pour renvoyer leur code HTTP (`err.status`) et renvoie `500 Internal Server Error` pour les erreurs inattendues.
+- **Logique métier (`api/src/services/auth.service.ts`)** :
+  - `registerUser` : vérification d'unicité de l'email (`409 Conflict` si déjà utilisé), hachage du mot de passe avec `bcrypt` (12 tours), sauvegarde en base et retour de l'utilisateur public (sans `motDePasseHash`).
+  - `loginUser` : vérification du mot de passe avec `bcrypt.compare`, erreur générique `401 Unauthorized` si identifiants invalides, et génération du token JWT avec `jwt.sign`.
+- **Contrôleurs (`api/src/controllers/auth.controller.ts`)** :
+  - Validation des entrées avec Zod (`registerSchema`, `loginSchema`) renvoyant `400 Bad Request` en cas de champ manquant ou invalide (ex. `nom`, `email`, `motDePasse`).
+  - Codes de succès : `201 Created` pour l'inscription, `200 OK` pour la connexion.
+  - Transmission des erreurs au middleware global via `next(err)`.
+- **Routes & Serveur (`api/src/routes/auth.routes.ts` & `api/src/server.ts`)** :
+  - Exposition de `POST /register` et `POST /login` dans `authRouter`.
+  - Montage dans `server.ts` dans le bon ordre : `cors()` → `express.json()` → `app.use("/api/auth", authRouter)` → `app.use(errorHandler)` tout en dernier.
+  - Vérification de la compilation TypeScript dans `api/` avec `npx tsc --noEmit`.
+- **Tests Postman & Docker** :
+  - Correction de la table `users` manquante (`ERROR: relation "users" does not exist`) en réinitialisant le volume PostgreSQL pour rejouer `db/init.sql` :
+    ```powershell
+    docker compose down -v
+    docker compose up --build
+    ```
+  - Validation sur `POST http://localhost:3000/api/auth/register` :
+    - `400 Bad Request` si un champ requis (`nom`) est manquant.
+    - `201 Created` avec retour de `{ user: { id, nom, email, createdAt } }` (sans le hash du mot de passe).
+
+- Test de auth/register:
+  ![alt text](image.png)
+
+- Test 409 Conflict (doublon email)
+  ![alt text](image-1.png)
+
+- Test 401 Unauthorized (mauvais mot de passe)
+  ![alt text](image-2.png)
+
+- Test 200 OK (connexion valide + récupération du JWT)
+  ![alt text](image-3.png)
+
+### Suite — Correctif `errorHandler` & Route protégée `GET /api/auth/me`
+
+- **Correctif (`api/src/middlewares/error.middleware.ts`)** :
+  - Correction de la réponse JSON pour les `AppError` : retour de `error: err.message` (au lieu de `error: err.status`) pour afficher le vrai message d'erreur (ex. `"Cet email est deja utilisé"` en `409`, `"Identifiant invalides"` en `401`).
+- **Nettoyage & sécurisation du middleware (`api/src/middlewares/auth.middleware.ts`)** :
+  - Suppression de l'import inutile `object` depuis `zod`.
+  - Extraction propre du token (`authHeader.slice(7).trim()`) et vérification du payload JWT (`userId` numérique positif fini, `email` de type `string`).
+- **Route protégée `GET /api/auth/me`** :
+  - `api/src/services/auth.service.ts` : ajout de `getCurrentUser(userId)` qui charge l'utilisateur en base et retourne `toPublicUser(user)` (ou `404` s'il est introuvable).
+  - `api/src/controllers/auth.controller.ts` : ajout de `meController` utilisant `req.user` (ou `401` si absent) et renvoyant `{ user }` en `200 OK`.
+  - `api/src/routes/auth.routes.ts` : exposition de `router.get("/me", requireAuth, meController)`.
+- **Validation Postman complète (Authentification)** :
+  - `POST /api/auth/register` : `400 Bad Request` (champ manquant), `201 Created` (succès sans `motDePasseHash`), `409 Conflict` (doublon email).
+  - `POST /api/auth/login` : `401 Unauthorized` (mauvais mot de passe / message générique), `200 OK` (retour du `token` JWT + `user`).
+  - `GET /api/auth/me` : `401 Unauthorized` (sans token), `401 Unauthorized` (token invalide), `200 OK` (token valide avec retour du `user` public).
+
+- Test Sans token (401 Unauthorized)
+  ![alt text](image-4.png)
+
+- Test Token invalide (401 Unauthorized)
+  ![alt text](image-5.png)
+
+- Test Token valide (200 OK)
+  ![alt text](image-6.png)

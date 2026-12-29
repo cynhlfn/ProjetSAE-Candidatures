@@ -1,16 +1,18 @@
+import dotenv from "dotenv";
+dotenv.config();
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
 import { AppDataSource } from "./config/data-source";
 import { errorHandler } from "./middlewares/error.middleware";
-
-dotenv.config();
+import authRouter from "./routes/auth.routes";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+app.use("/api/auth", authRouter);
 
 // Configuration Swagger minimale
 const swaggerSpec = swaggerJsdoc({
