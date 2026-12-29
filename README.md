@@ -674,3 +674,60 @@ Finalisation, intégration et validation de l'authentification JWT (inscription 
 
 - Test Token valide (200 OK)
   ![alt text](image-6.png)
+
+## CRUD candidatures
+
+- Test Liste vide (200 OK)
+  ![alt text](image-7.png)
+
+- Test Création (201 Created)
+  ![alt text](image-8.png)
+
+- Test Modification (200 OK)
+  ![alt text](image-9.png)
+
+- Test Changement rapide de statut (200 OK)
+  ![alt text](image-10.png)
+
+- Test Statut invalide (400 Bad Request)
+  ![alt text](image-11.png)
+
+- Test ID invalide (400 Bad Request)
+  ![alt text](image-12.png)
+
+- Test Sans token (401 Unauthorized)
+  ![alt text](image-13.png)
+
+- Test Isolation cross-user (404 Not Found)
+  ![alt text](image-14.png)
+
+- Test Suppression (204 No Content)
+  ![alt text](image-15.png)
+
+- Test Supression de la meme candidature (404 Not Found)
+  ![alt text](image-16.png)
+
+### CRUD Candidatures (`/api/candidatures`)
+
+Implémentation complète du module de gestion des candidatures avec validation Zod, transactions TypeORM et isolation stricte par utilisateur (`userId`).
+
+- **Schémas Zod (`api/src/schemas/candidature.schema.ts`)** :
+  - Création de `createCandidatureSchema`, `updateCandidatureSchema` et `updateStatutSchema` (liste fermée des statuts, gestion des URLs optionnelles).
+  - Inférence des types TypeScript (`CreateCandidatureInput`, `UpdateCandidatureInput`) via `z.infer<typeof ...>`.
+- **Logique métier & Transactions (`api/src/services/candidature.service.ts`)** :
+  - `listCandidatures`, `getCandidatureById`, `createCandidature`, `updateCandidature`, `updateCandidatureStatut`, `deleteCandidature`.
+  - Utilisation de `AppDataSource.transaction(async (manager) => ...)` pour garantir l'atomicité (tout ou rien) entre `candidatures`, `lettres_motivation` (relation 1-1 avec upsert) et `tags` (relation N-N).
+  - **Isolation stricte par `userId`** : chaque requête filtre sur `{ id, userId }`. En cas d'inexistence ou d'accès cross-user, on renvoie **`404 Not Found`** (plutôt que `403`) pour ne pas révéler l'existence d'une ressource appartenant à un autre utilisateur.
+  - Vérification de l'appartenance des `tagIds` à l'utilisateur connecté (`400 Bad Request` si un tag est invalide ou appartient à un autre compte).
+- **Contrôleurs (`api/src/controllers/candidature.controller.ts`)** :
+  - Helpers internes : `parseId` (vérifie que `req.params.id` est une `string` correspondant à un entier positif strict, sinon `400 Bad Request`) et `getUserId` (exige `req.user`, sinon `401 Unauthorized`).
+  - Validation des payloads avec `safeParse` et retour structuré des erreurs via `parsed.error.flatten().fieldErrors`.
+  - Codes HTTP utilisés : `200 OK` (lecture / mise à jour), `201 Created` (création), `204 No Content` (suppression), `400 Bad Request` (validation / ID invalide), `401 Unauthorized` (non authentifié), `404 Not Found` (ressource absente ou cross-user).
+- **Routes & Serveur (`api/src/routes/candidature.routes.ts` & `api/src/server.ts`)** :
+  - Protection globale de toutes les routes avec `candidatureRouter.use(requireAuth)`.
+  - Endpoints exposés sous `/api/candidatures` : `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/statut`, `DELETE /:id`.
+  - Montage dans `server.ts` après `authRouter` et avant `errorHandler`.
+- **Vérification & Tests Postman** :
+  - Compilation TypeScript sans erreur (`npx tsc --noEmit`) et rebuild Docker (`docker compose up --build`).
+  - **Comptes de test** : création de deux nouveaux comptes via `POST /api/auth/register` (`test.crud@exemple.fr` et `test.crud2@exemple.fr`), les hash présents dans `db/init.sql` ne correspondant pas au mot de passe en clair documenté.
+  - **Validation complète** : liste vide (`200`), création (`201`), modification partielle avec upsert lettre (`200`), changement rapide de statut (`200`), statut invalide (`400`), ID invalide (`400`), sans token (`401`), isolation cross-user (`404`), suppression (`204`) et double suppression (`404`).
