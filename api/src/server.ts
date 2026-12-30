@@ -3,12 +3,12 @@ dotenv.config();
 import express from "express";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
-import swaggerJsdoc from "swagger-jsdoc";
 import { AppDataSource } from "./config/data-source";
 import { errorHandler } from "./middlewares/error.middleware";
 import authRouter from "./routes/auth.routes";
 import { candidatureRouter } from "./routes/candidature.routes";
 import { tagRouter } from "./routes/tag.routes";
+import { swaggerSpec } from "./config/swagger";
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -16,14 +16,6 @@ app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/candidatures", candidatureRouter);
 app.use("/api/tags", tagRouter);
-// Configuration Swagger minimale
-const swaggerSpec = swaggerJsdoc({
-  definition: {
-    openapi: "3.0.0",
-    info: { title: "API Suivi Candidatures - SAE DDAW", version: "1.0.0" },
-  },
-  apis: ["./src/routes/*.ts"],
-});
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Route de test santé
