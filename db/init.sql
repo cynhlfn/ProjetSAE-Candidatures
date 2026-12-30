@@ -31,7 +31,8 @@ CREATE TABLE lettres_motivation (
 CREATE TABLE tags (
     id SERIAL PRIMARY KEY,
     nom VARCHAR(50) NOT NULL,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE (user_id, nom)
 );
 
 -- Relation N-N

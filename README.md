@@ -675,7 +675,7 @@ Finalisation, intégration et validation de l'authentification JWT (inscription 
 - Test Token valide (200 OK)
   ![alt text](image-6.png)
 
-## CRUD candidatures
+### CRUD Candidatures (`/api/candidatures`)
 
 - Test Liste vide (200 OK)
   ![alt text](image-7.png)
@@ -707,8 +707,6 @@ Finalisation, intégration et validation de l'authentification JWT (inscription 
 - Test Supression de la meme candidature (404 Not Found)
   ![alt text](image-16.png)
 
-### CRUD Candidatures (`/api/candidatures`)
-
 Implémentation complète du module de gestion des candidatures avec validation Zod, transactions TypeORM et isolation stricte par utilisateur (`userId`).
 
 - **Schémas Zod (`api/src/schemas/candidature.schema.ts`)** :
@@ -731,3 +729,107 @@ Implémentation complète du module de gestion des candidatures avec validation 
   - Compilation TypeScript sans erreur (`npx tsc --noEmit`) et rebuild Docker (`docker compose up --build`).
   - **Comptes de test** : création de deux nouveaux comptes via `POST /api/auth/register` (`test.crud@exemple.fr` et `test.crud2@exemple.fr`), les hash présents dans `db/init.sql` ne correspondant pas au mot de passe en clair documenté.
   - **Validation complète** : liste vide (`200`), création (`201`), modification partielle avec upsert lettre (`200`), changement rapide de statut (`200`), statut invalide (`400`), ID invalide (`400`), sans token (`401`), isolation cross-user (`404`), suppression (`204`) et double suppression (`404`).
+
+### Lettre de motivation- relation 1-1
+
+Implémentation des endpoints dédiés à la gestion de la lettre de motivation associée à une candidature (relation 1-1 garantie par la contrainte `UNIQUE` sur `candidature_id`), avec pattern **upsert** (`UPDATE` + `INSERT`), transaction TypeORM et isolation stricte par utilisateur (`userId`).
+
+- **Schéma Zod (`api/src/schemas/lettre.schema.ts`)** :
+  - Création de `upsertLettreSchema` et du type inféré `UpsertLettreInput`.
+  - Validation du champ `contenu` : chaîne de caractères requise, nettoyée avec `.trim()` (refuse les chaînes composées uniquement d'espaces), minimum 1 caractère et maximum 20 000 caractères.
+- **Logique métier & Transaction (`api/src/services/lettre.service.ts`)** :
+  - Helper interne `assertOwnedCandidature(userId, candidatureId)` : vérifie systématiquement que la candidature `{ id: candidatureId, userId }` existe et appartient bien à l'utilisateur connecté ; sinon lève une erreur **`404 Not Found`** (isolation cross-user).
+  - `getLettreByCandidature` : renvoie la lettre associée à la candidature, ou `null` si aucune lettre n'a encore été rédigée.
+  - `upsertLettreForCandidature` : exécute une transaction TypeORM (`AppDataSource.transaction`) pour créer la lettre si elle n'existe pas (`INSERT`, `created: true`) ou mettre à jour son contenu si elle existe déjà (`UPDATE`, `created: false`).
+- **Contrôleurs (`api/src/controllers/lettre.controller.ts`)** :
+  - Réutilisation des helpers sécurisés `parseId` (`400 Bad Request` si `:id` n'est pas un entier positif strict) et `getUserId` (`401 Unauthorized` si `req.user` est absent).
+  - `getLettreController` : renvoie **`200 OK`** avec `{ lettre }` (ou `{ lettre: null }` si absente).
+  - `upsertLettreController` : valide le body avec `safeParse` (`400 Bad Request` + `flatten().fieldErrors` en cas d'erreur), puis renvoie **`201 Created`** lors de la création initiale (`created === true`) ou **`200 OK`** lors d'une mise à jour.
+- **Routes (`api/src/routes/candidature.routes.ts`)** :
+  - Montage en sous-routes de `/api/candidatures` (donc déjà protégées par `requireAuth`) :
+    - `GET /api/candidatures/:id/lettre`
+    - `PUT /api/candidatures/:id/lettre`
+- **Vérification & Tests Postman** :
+  - Compilation TypeScript sans erreur (`npx tsc --noEmit`) et rebuild Docker (`docker compose up --build`).
+  - **Validation complète** : lecture avec lettre existante (`200`), lecture sans lettre (`200` avec `{ lettre: null }`), création initiale via upsert (`201`), lecture de la lettre créée (`200`), mise à jour via upsert (`200`), contenu vide / espaces (`400`), ID invalide (`400`) et isolation cross-user (`404`).
+
+- Test Lecture quand il y a une lettre (200 OK)
+  ![alt text](image-17.png)
+
+- Test GET sans lettre (200 OK)
+  ![alt text](image-18.png)
+
+- Test Création d'une lettre — upsert INSERT (201 Created)
+  ![alt text](image-19.png)
+
+- Test Lecture de la lettre créée (200 OK)
+  ![alt text](image-20.png)
+
+- Test Mise à jour d'une lettre existante — upsert UPDATE (200 OK)
+  ![alt text](image-21.png)
+
+- Test Contenu vide / espaces (400 Bad Request)
+  ![alt text](image-22.png)
+
+- Test ID invalide (400 Bad Request)
+  ![alt text](image-23.png)
+
+- Test Isolation cross-user (404 Not Found)
+  ![alt text](image-24.png)
+
+# 30-12-2026
+
+### Gestion des Tags (Relation N-N)
+
+Chaque utilisateur gère son propre catalogue de tags et peut associer plusieurs tags à plusieurs candidatures via la table de jointure `candidature_tags`. Toutes les routes sont protégées par le middleware JWT (`requireAuth`) et isolées par `userId`.
+
+#### Endpoints
+
+| Méthode  | Route                               | Description                                                                           | Codes HTTP                        |
+| :------- | :---------------------------------- | :------------------------------------------------------------------------------------ | :-------------------------------- |
+| `GET`    | `/api/tags`                         | Liste les tags de l'utilisateur connecté (triés par `nom ASC`)                        | `200`, `401`                      |
+| `POST`   | `/api/tags`                         | Crée un tag pour l'utilisateur connecté (`{ "nom": "..." }`)                          | `201`, `400`, `401`, `409`        |
+| `POST`   | `/api/candidatures/:id/tags`        | Associe un tag existant à une candidature (`{ "tagId": 5 }`)                          | `200`, `400`, `401`, `404`, `409` |
+| `DELETE` | `/api/candidatures/:id/tags/:tagId` | Retire l'association entre un tag et une candidature (le tag reste dans le catalogue) | `204`, `400`, `401`, `404`        |
+
+#### Choix techniques & règles métier
+
+- **Unicité par utilisateur** : contrainte `UNIQUE (user_id, nom)` dans `db/init.sql` (table `tags`) et vérification insensible à la casse (`LOWER(tag.nom) = LOWER(:nom)`) dans `tag.service.ts`. Un doublon renvoie **`409 Conflict`** (y compris via interception du code PostgreSQL `23505` en cas de requêtes concurrentes).
+- **Transactions** : l'association (`attachTagToCandidature`) et la dissociation (`detachTagFromCandidature`) sont exécutées dans `AppDataSource.transaction(...)` afin de garantir la cohérence de la table de jointure `candidature_tags`.
+- **Isolation stricte** : un utilisateur ne peut ni associer le tag d'un autre compte ni modifier une candidature qui ne lui appartient pas (**`404 Not Found`**).
+- **Validation** : schémas Zod (`createTagSchema`, `attachTagSchema`) et validation des paramètres `:id` / `:tagId` entiers positifs (**`400 Bad Request`**).
+
+- Test Créer un tag (201 Created)
+  ![alt text](image-25.png)
+
+- Test Doublon de tag pour le même utilisateur (409 Conflict)
+  ![alt text](image-26.png)
+
+- Test Même nom de tag pour un autre utilisateur (201 Created)
+  ![alt text](image-27.png)
+
+- Test Validation Zod : nom vide (400 Bad Request)
+  ![alt text](image-28.png)
+
+- Test Associer un tag à une candidature (200 OK)
+  ![alt text](image-29.png)
+
+- Test Doublon d'association (409 Conflict)
+  ![alt text](image-30.png)
+
+- Test Retirer un tag d'une candidature (204 No Content)
+  ![alt text](image-31.png)
+
+- Test Retirer une association déjà supprimée (404 Not Found)
+  ![alt text](image-32.png)
+
+- Test Sans authentification (401 Unauthorized)
+  ![alt text](image-33.png)
+
+- Test Paramètre :id ou tagId invalide (400 Bad Request)
+  ![alt text](image-34.png)
+  ![alt text](image-35.png)
+
+- Test Isolation cross-user (404 Not Found)
+  ![alt text](image-37.png)
+  ![alt text](image-38.png)
