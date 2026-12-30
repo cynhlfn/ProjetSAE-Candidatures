@@ -833,3 +833,22 @@ Chaque utilisateur gère son propre catalogue de tags et peut associer plusieurs
 - Test Isolation cross-user (404 Not Found)
   ![alt text](image-37.png)
   ![alt text](image-38.png)
+
+### Documentation API (Swagger / OpenAPI)
+
+La documentation interactive de l'ensemble de l'API est générée en **OpenAPI 3.0** et accessible via **Swagger UI** à l'adresse :
+
+- `http://localhost:3000/api-docs` _(accessible sans authentification)_
+
+#### Contenu documenté
+
+- **Santé** : `GET /api/health`
+- **Authentification** : `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
+- **Candidatures** : `GET /api/candidatures`, `GET /api/candidatures/:id`, `POST /api/candidatures`, `PATCH /api/candidatures/:id`, `PATCH /api/candidatures/:id/statut`, `DELETE /api/candidatures/:id`
+- **Lettre de motivation (1-1)** : `GET /api/candidatures/:id/lettre`, `PUT /api/candidatures/:id/lettre` (`201` à la création, `200` à la mise à jour)
+- **Tags (N-N)** : `GET /api/tags`, `POST /api/tags`, `POST /api/candidatures/:id/tags`, `DELETE /api/candidatures/:id/tags/:tagId`
+
+#### Organisation technique
+
+- La spécification complète (schémas `User`, `Candidature`, `LettreMotivation`, `Tag`, réponses d'erreurs `ValidationError` / `ErrorResponse` et routes) est centralisée dans `api/src/config/swagger.ts`.
+- Le schéma de sécurité **`bearerAuth` (JWT)** est configuré pour tester les routes protégées directement depuis Swagger UI via le bouton **Authorize** (coller le token obtenu via `POST /api/auth/login`).
