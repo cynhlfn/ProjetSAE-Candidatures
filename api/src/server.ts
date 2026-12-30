@@ -8,13 +8,14 @@ import { AppDataSource } from "./config/data-source";
 import { errorHandler } from "./middlewares/error.middleware";
 import authRouter from "./routes/auth.routes";
 import { candidatureRouter } from "./routes/candidature.routes";
-
+import { tagRouter } from "./routes/tag.routes";
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 app.use("/api/auth", authRouter);
 app.use("/api/candidatures", candidatureRouter);
+app.use("/api/tags", tagRouter);
 // Configuration Swagger minimale
 const swaggerSpec = swaggerJsdoc({
   definition: {

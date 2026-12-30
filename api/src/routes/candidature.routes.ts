@@ -12,6 +12,11 @@ import {
   getLettreController,
   upsertLettreController,
 } from "../controllers/lettre.controller";
+import {
+  attachTagController,
+  detachTagController,
+} from "../controllers/tag.controller";
+
 export const candidatureRouter = Router();
 
 // Protege toutes les routes /api/candidatures en une seule fois
@@ -25,3 +30,5 @@ candidatureRouter.patch("/:id/statut", updateStatutController);
 candidatureRouter.delete("/:id", deleteCandidatureController);
 candidatureRouter.get("/:id/lettre", getLettreController);
 candidatureRouter.put("/:id/lettre", upsertLettreController);
+candidatureRouter.post("/:id/tags", attachTagController);
+candidatureRouter.delete("/:id/tags/:tagId", detachTagController);
