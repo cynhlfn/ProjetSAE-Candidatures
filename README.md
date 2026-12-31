@@ -852,3 +852,22 @@ La documentation interactive de l'ensemble de l'API est générée en **OpenAPI 
 
 - La spécification complète (schémas `User`, `Candidature`, `LettreMotivation`, `Tag`, réponses d'erreurs `ValidationError` / `ErrorResponse` et routes) est centralisée dans `api/src/config/swagger.ts`.
 - Le schéma de sécurité **`bearerAuth` (JWT)** est configuré pour tester les routes protégées directement depuis Swagger UI via le bouton **Authorize** (coller le token obtenu via `POST /api/auth/login`).
+
+### Frontend Next.js & Design System (`feat/web-auth`)
+
+L'interface web (`web/`) est construite avec **Next.js**, **TypeScript** et **Tailwind CSS**, en suivant les principes de **design-skills.pdf** (personnalité, hiérarchie typographique, contrastes, cohérence des icônes et profondeur mesurée).
+
+#### Direction artistique & tokens
+
+- **Personnalité** : _Minimalist/Simple_ avec une touche _Startup/Upbeat_ — interfaces aérées, lecture confortable, pas de texte justifié.
+- **Couleur principale** : violet (`#6D28D9` en thème clair, `#8B5CF6` en thème sombre) pour les actions clés et l'identité visuelle.
+- **Thèmes & contrastes** : mode **clair** par défaut et **toggle sombre** persistant (`localStorage` + attribut/classe de thème), sans noir pur (`#000000`) et avec un ratio de contraste visé ≥ 4.5:1 pour le texte courant.
+- **Typographie & géométrie** : police unique **Inter** (`next/font/google`), coins arrondis cohérents (`rounded-lg` sur contrôles, `rounded-xl` sur cartes), ombres légères ciblées au survol/modales, icônes SVG uniformes.
+
+#### Authentification, navigation & garde d'accès
+
+- **Pages dédiées** : `/login` et `/register` (validation alignée Zod côté formulaire, affichage des erreurs `400`/`401`/`409`).
+- **Parcours d'inscription** : après création du compte (`POST /api/auth/register`), redirection explicite vers `/login?registered=1` afin de se reconnecter.
+- **Helper session (`src/lib/auth.ts`)** : centralise la gestion du JWT (`Authorization: Bearer <token>`) et la synchronisation du cookie `sae_token` (`SameSite=Lax; Path=/`).
+- **Client API (`src/lib/api.ts`)** : injection automatique du header `Bearer`, gestion centralisée des erreurs (`ApiError`) et purge/redirection vers `/login` sur `401`.
+- **Protection `/dashboard`** : `middleware.ts` bloque l'accès aux routes protégées sans cookie `sae_token` ; l'en-tête (`Navbar`) affiche l'utilisateur connecté (`GET /api/auth/me`), le toggle de thème et la déconnexion.
